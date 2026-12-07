@@ -1,0 +1,15 @@
+measure,group,mean,ci_lo,ci_hi,n
+vanish,fabricated,0.87,0.86,0.88,1687
+vanish,substituted,0.53,0.51,0.55,1043
+flip,fabricated,0.49,0.48,0.5,1687
+flip,substituted,0.83,0.81,0.84,1043
+out_gradcampp,fabricated,0.31,0.29,0.33,1687
+out_gradcampp,substituted,0.43,0.4,0.45,1043
+out_odam,fabricated,0.47,0.45,0.49,1687
+out_odam,substituted,0.43,0.41,0.45,1043
+out_drise,fabricated,0.58,0.56,0.61,1687
+out_drise,substituted,0.35,0.32,0.38,1043
+confidence,fabricated,0.36,0.34,0.38,1687
+confidence,substituted,0.43,0.41,0.45,1043
+box_area,fabricated,0.45,0.43,0.47,1687
+box_area,substituted,0.69,0.67,0.71,1043

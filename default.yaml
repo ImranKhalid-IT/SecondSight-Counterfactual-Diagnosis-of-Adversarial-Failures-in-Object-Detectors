@@ -1,0 +1,79 @@
+# SecondSight — settings for the paper's experiment (YOLOv8s, COCO val2017).
+#
+# Values marked "TODO-confirm" are listed as [?] in the paper (Table 2 and
+# Section 4.1). They are set to reasonable defaults so that the pipeline runs,
+# but they must be replaced by the values of the original implementation to
+# reproduce the reported numbers exactly.
+
+views:                     # Section 3.2, Eqs. 9-15
+  sigma1: 1.0              # TODO-confirm
+  sigma2: 2.0              # TODO-confirm
+  k: 3                     # TODO-confirm
+  bits: 4                  # paper: 4
+  gamma: 0.5               # TODO-confirm
+  sigma_n: 0.03            # TODO-confirm
+  window: 96               # paper: 96 px
+  stride: 68               # paper: 68 px
+  sigma_o: 8.0             # TODO-confirm
+
+signals:                   # Section 3.3, Eqs. 16-23
+  tau_iou: 0.5             # TODO-confirm
+  s_new: 0.25              # TODO-confirm
+  m: 2                     # paper: 2
+
+calibration:               # Section 3.5, Eqs. 24-29
+  n_calib: 300             # paper: 300 (150 / 150)
+  alpha: 0.10              # paper: 0.10
+  eps: 0.001               # TODO-confirm
+  seed: 0
+
+report:                    # Section 3.6, Eqs. 31-33
+  rho_flip: 0.5            # TODO-confirm
+  rho_lost: 0.5            # TODO-confirm
+  nms_iou: 0.5
+
+detector:
+  name: yolov8
+  weights: yolov8s.pt
+  s0: 0.25                 # TODO-confirm
+  nms_iou: 0.7
+  imgsz: 640
+  device: cuda:0
+  batch_size: 32
+
+attacks:                   # Section 4.1 — all TODO-confirm
+  eps: 0.0313725           # 8/255
+  step: 0.0039216          # 1/255
+  steps: 100
+  patch_frac: 0.35
+  patch_steps: 300
+  patch_lr: 0.01
+  eot_samples: 8
+  min_target_area: 0.01
+  min_patch_target_area: 0.03
+  global_hide_frac: 0.0    # 0 = success when the target is hidden
+  fab_size: 96
+  seed: 0
+
+baselines:                 # TODO-confirm
+  blur_sigma: 1.5
+  median_k: 3
+  bits: 4
+  jpeg_quality: 75
+  lgs_window: 15
+  lgs_overlap: 5
+  lgs_threshold: 0.1
+  lgs_smoothing: 2.3
+
+xai:
+  drise_masks: 96          # paper: 96 masks
+  drise_grid: 16
+  drise_p: 0.5
+  deletion_steps: 20
+  max_detections: 770      # paper: 770 detections
+
+data:
+  coco_images: data/coco/val2017
+  n_test: 296              # paper: 296
+  out_dir: outputs/yolov8s_coco
+  seed: 0

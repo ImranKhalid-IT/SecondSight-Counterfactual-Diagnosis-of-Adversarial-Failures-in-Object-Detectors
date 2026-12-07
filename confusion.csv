@@ -1,0 +1,10 @@
+true,pred,count
+Omission,Omission,422
+Omission,Substitution,28
+Omission,Fabrication,0
+Substitution,Omission,40
+Substitution,Substitution,77
+Substitution,Fabrication,0
+Fabrication,Omission,15
+Fabrication,Substitution,15
+Fabrication,Fabrication,0

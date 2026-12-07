@@ -1,0 +1,8 @@
+class,support,precision,recall,f1
+Omission,450,0.885,0.938,0.91
+Substitution,117,0.642,0.658,0.65
+Fabrication,30,0.0,0.0,0.0
+macro,597,0.509,0.532,0.52
+weighted,597,0.793,0.836,0.814
+accuracy,597,,0.836,
+balanced_accuracy,597,,0.532,

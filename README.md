@@ -100,4 +100,3 @@ image, so a rerun gives the same result.
 * The mock detector and mock attacks (`secondsight/detectors/mock.py`,
   `secondsight/mock_world.py`) exist only to test the code. Their numbers
   say nothing about YOLOv8.
-

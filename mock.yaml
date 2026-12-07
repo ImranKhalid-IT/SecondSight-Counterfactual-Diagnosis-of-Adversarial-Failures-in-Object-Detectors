@@ -1,0 +1,52 @@
+# CPU-only smoke test with the synthetic "mock" detector (no PyTorch needed).
+# It exercises every step of the pipeline in a few minutes. The numbers it
+# produces say nothing about YOLOv8; use configs/default.yaml for the paper.
+
+views:
+  sigma1: 1.0
+  sigma2: 2.0
+  k: 3
+  bits: 4
+  gamma: 0.5
+  sigma_n: 0.03
+  window: 64
+  stride: 48
+  sigma_o: 6.0
+
+signals:
+  tau_iou: 0.5
+  s_new: 0.25
+  m: 2
+
+calibration:
+  n_calib: 100
+  alpha: 0.10
+  eps: 0.001
+  seed: 0
+
+report:
+  rho_flip: 0.5
+  rho_lost: 0.5
+  nms_iou: 0.5
+
+detector:
+  name: mock
+  s0: 0.25
+  batch_size: 64
+
+attacks:
+  fab_size: 40
+  min_target_area: 0.01
+  min_patch_target_area: 0.03
+  seed: 0
+
+xai:
+  drise_masks: 48
+  drise_grid: 8
+  deletion_steps: 10
+  max_detections: 40
+
+data:
+  n_test: 60
+  out_dir: outputs/mock
+  seed: 0

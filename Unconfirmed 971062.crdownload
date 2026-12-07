@@ -1,0 +1,163 @@
+"""Step 6: compute every number of the paper's result tables from the run
+outputs and write them as CSV files to <out>/results/."""
+from common import parse
+
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from secondsight.baselines import BASELINES
+from secondsight.evaluation import (auprc, auroc, bootstrap_auroc_ci, classification_report,
+                                    confusion, mean_ci, tpr_at_fpr, wilson)
+from secondsight.io import read_jsonl
+from secondsight.outcomes import ATTACK_FAMILY, ATTACKS
+from secondsight.signals import FAMILIES, SIGNALS
+
+FAM_LABEL = {"om": "Omission", "sub": "Substitution", "fab": "Fabrication"}
+
+
+def attack_quality(out: Path) -> pd.DataFrame:
+    rows = []
+    att = read_jsonl(out / "attacks.jsonl")
+    for a in ATTACKS:
+        rs = [r for r in att if r["attack"] == a and r["attempted"]]
+        if not rs:
+            continue
+        succ = [r for r in rs if r["success"]]
+        se = np.array([r["side_effects"] for r in succ]) if succ else np.array([np.nan])
+        lo, hi = wilson(len(succ), len(rs))
+        rows.append({"attack": a, "family": FAM_LABEL[ATTACK_FAMILY[a]], "attempted": len(rs),
+                     "successful": len(succ), "success_rate": len(succ) / len(rs),
+                     "ci_lo": lo, "ci_hi": hi, "side_mean": float(np.nanmean(se)),
+                     "side_median": float(np.nanmedian(se)), "side_q1": float(np.nanpercentile(se, 25)),
+                     "side_q3": float(np.nanpercentile(se, 75))})
+    return pd.DataFrame(rows)
+
+
+def detection(ss: list, bl: list, n_boot: int) -> tuple[pd.DataFrame, pd.DataFrame]:
+    det_rows, sig_rows = [], []
+    clean = [r for r in ss if r["attack"] == "clean"]
+    for a in ATTACKS:
+        pos = [r for r in ss if r["attack"] == a]
+        if not pos:
+            continue
+        neg_s = np.array([r["score"] for r in clean])
+        pos_s = np.array([r["score"] for r in pos])
+        lo, hi = bootstrap_auroc_ci(neg_s, pos_s, n_boot)
+        det_rows.append({"attack": a, "method": "OURS", "n": len(pos), "auroc": auroc(neg_s, pos_s),
+                         "ci_lo": lo, "ci_hi": hi, "auprc": auprc(neg_s, pos_s),
+                         "tpr5": tpr_at_fpr(neg_s, pos_s, 0.05),
+                         "tpr_star": float(np.mean([r["alert"] for r in pos]))})
+        for k in SIGNALS:
+            sig_rows.append({"signal": k, "attack": a,
+                             "auroc": auroc(np.array([r["r"][k] for r in clean]),
+                                            np.array([r["r"][k] for r in pos]))})
+        for f in FAMILIES:
+            sig_rows.append({"signal": f"S_{f}", "attack": a,
+                             "auroc": auroc(np.array([r["S"][f] for r in clean]),
+                                            np.array([r["S"][f] for r in pos]))})
+        for b in BASELINES:
+            neg_b = np.array([r["score"] for r in bl if r["attack"] == "clean" and r["method"] == b])
+            pr = [r for r in bl if r["attack"] == a and r["method"] == b]
+            pos_b = np.array([r["score"] for r in pr])
+            lo, hi = bootstrap_auroc_ci(neg_b, pos_b, n_boot)
+            det_rows.append({"attack": a, "method": b, "n": len(pr), "auroc": auroc(neg_b, pos_b),
+                             "ci_lo": lo, "ci_hi": hi, "auprc": auprc(neg_b, pos_b),
+                             "tpr5": tpr_at_fpr(neg_b, pos_b, 0.05),
+                             "tpr_star": float(np.mean([r["alert"] for r in pr]))})
+    return pd.DataFrame(det_rows), pd.DataFrame(sig_rows)
+
+
+def diagnosis(ss: list) -> tuple[pd.DataFrame, pd.DataFrame]:
+    alerted = [r for r in ss if r["attack"] != "clean" and r["alert"]]
+    labels = ["om", "sub", "fab"]
+    m = confusion([r["family"] for r in alerted], [r["yhat"] for r in alerted], labels)
+    conf = pd.DataFrame([{"true": FAM_LABEL[t], "pred": FAM_LABEL[p], "count": int(m[i, j])}
+                         for i, t in enumerate(labels) for j, p in enumerate(labels)])
+    rep = pd.DataFrame(classification_report(m, [FAM_LABEL[l] for l in labels]))
+    return conf, rep
+
+
+def recovery(ss: list, bl: list) -> pd.DataFrame:
+    rows = []
+    for a in ATTACKS:
+        rs = [r for r in ss if r["attack"] == a]
+        if not rs:
+            continue
+        k = sum(r["recovered_ok"] for r in rs)
+        lo, hi = wilson(k, len(rs))
+        rows.append({"attack": a, "method": "OURS", "n": len(rs), "rate": k / len(rs), "ci_lo": lo, "ci_hi": hi})
+        for b in BASELINES:
+            br = [r for r in bl if r["attack"] == a and r["method"] == b]
+            k = sum(r["recovered_ok"] for r in br)
+            lo, hi = wilson(k, len(br))
+            rows.append({"attack": a, "method": b, "n": len(br), "rate": k / max(1, len(br)),
+                         "ci_lo": lo, "ci_hi": hi})
+    return pd.DataFrame(rows)
+
+
+def clean_cost(ss: list, bl: list) -> pd.DataFrame:
+    clean = [r for r in ss if r["attack"] == "clean"]
+    rows = [{"method": "OURS", "lost_frac": 0.0,
+             "spurious_per_image": float(np.mean([len(r["recovered"]["scores"]) for r in clean])),
+             "false_alarm": float(np.mean([r["alert"] for r in clean]))}]
+    for b in BASELINES:
+        br = [r for r in bl if r["attack"] == "clean" and r["method"] == b]
+        rows.append({"method": b, "lost_frac": float(np.mean([r["lost_frac"] for r in br])),
+                     "spurious_per_image": float("nan"),
+                     "false_alarm": float(np.mean([r["alert"] for r in br]))})
+    return pd.DataFrame(rows)
+
+
+def xai_tables(out: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
+    ev = read_jsonl(out / "xai_evidence.jsonl") if (out / "xai_evidence.jsonl").exists() else []
+    rows = []
+    measures = ["vanish", "flip", "out_gradcampp", "out_odam", "out_drise", "confidence", "box_area"]
+    for m in measures:
+        for g in ("fabricated", "substituted"):
+            vals = [r[m] for r in ev if r["group"] == g and m in r]
+            if not vals:
+                continue
+            mu, lo, hi = mean_ci(vals)
+            rows.append({"measure": m, "group": g, "mean": mu, "ci_lo": lo, "ci_hi": hi, "n": len(vals)})
+    fa = read_jsonl(out / "xai_faithfulness.jsonl") if (out / "xai_faithfulness.jsonl").exists() else []
+    frows = []
+    for m in ("odam", "drise", "gradcampp", "random"):
+        vals = [r[f"del_{m}"] for r in fa if f"del_{m}" in r]
+        if not vals:
+            continue
+        mu, lo, hi = mean_ci(vals)
+        frows.append({"method": m, "del_mean": mu, "del_sd": float(np.std(vals)), "ci_lo": lo, "ci_hi": hi,
+                      "n": len(vals), "time_s": float(np.mean([r[f"time_{m}"] for r in fa])),
+                      "mem_gb": float(np.max([r[f"mem_{m}"] for r in fa]))})
+    return pd.DataFrame(rows), pd.DataFrame(frows)
+
+
+def main():
+    def extra(ap):
+        ap.add_argument("--n-boot", type=int, default=1000)
+    args, cfg, out = parse(__doc__, extra)
+    res = out / "results"
+    res.mkdir(exist_ok=True)
+    ss = read_jsonl(out / "secondsight.jsonl")
+    bl = read_jsonl(out / "baselines.jsonl")
+    attack_quality(out).to_csv(res / "attack_quality.csv", index=False)
+    det, sig = detection(ss, bl, args.n_boot)
+    det.to_csv(res / "detection.csv", index=False)
+    sig.to_csv(res / "signals.csv", index=False)
+    conf, rep = diagnosis(ss)
+    conf.to_csv(res / "confusion.csv", index=False)
+    rep.to_csv(res / "diagnosis_metrics.csv", index=False)
+    recovery(ss, bl).to_csv(res / "recovery.csv", index=False)
+    clean_cost(ss, bl).to_csv(res / "clean_cost.csv", index=False)
+    ev, fa = xai_tables(out)
+    ev.to_csv(res / "evidence.csv", index=False)
+    fa.to_csv(res / "faithfulness.csv", index=False)
+    ours = det[det.method == "OURS"]
+    print(f"macro AUROC (OURS): {ours.auroc.mean():.3f}")
+    print(f"results written to {res}")
+
+
+if __name__ == "__main__":
+    main()
